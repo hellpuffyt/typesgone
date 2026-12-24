@@ -74,3 +74,29 @@ Then the browser and Node.js types were removed, and nonsense was put into five 
 The fault "skip the check that a place was `any` before" was not caught at first. The reason was a real gap:
 `Omit<Missing, "a">` is not `any` but `{ [x: string]: any }`, which accepts every property as well. Such places are
 now reported, and a test holds both sides.
+
+The runner itself was wrong once: a later change of the report made one of its patterns outdated, and only the run
+from a fresh clone showed it. It now checks all patterns before it starts.
+
+## 7. Test runs
+
+macOS 27.0.1 (arm64), Node.js 24.19.0, from a fresh clone, `npm test`:
+
+```text
+ℹ tests 52
+ℹ pass 52
+ℹ fail 0
+```
+
+Linux (Debian container, arm64), Node.js 22.24.0, `npm test`:
+
+```text
+# tests 52
+# pass 52
+# fail 0
+```
+
+`npm run faults` on macOS: 21 of 21 caught. The trace and verdict tests also passed once with TypeScript 5.0.4 in
+place of 5.9.3, with the target lowered to `es2022`, which is the newest that 5.0 knows.
+
+Not run: x64 machines, Windows, Yarn Plug'n'Play, and the workflow on GitHub. Coverage was not measured.

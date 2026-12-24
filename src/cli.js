@@ -18,36 +18,36 @@ Exit code: 0 nothing found, 1 something found, 2 the question could not be answe
 
 /** @param {string[]} args */
 export function main(args) {
-    const values = options(args);
-    if (values.help) {
-        process.stdout.write(HELP);
-        return 0;
-    }
-    if (values.version) {
-        const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-        process.stdout.write(`${version}\n`);
-        return 0;
-    }
-    const result = analyze(values.project ?? ".");
-    // JSON.stringify leaves some control and direction characters as they are.
-    process.stdout.write(values.json ? `${escape(JSON.stringify(result))}\n` : report(result));
-    for (const warning of result.warnings) process.stderr.write(`typesgone: warning: ${escape(warning)}\n`);
-    return result.losses.length ? 1 : 0;
+  const values = options(args);
+  if (values.help) {
+    process.stdout.write(HELP);
+    return 0;
+  }
+  if (values.version) {
+    const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+    process.stdout.write(`${version}\n`);
+    return 0;
+  }
+  const result = analyze(values.project ?? ".");
+  // JSON.stringify leaves some control and direction characters as they are.
+  process.stdout.write(values.json ? `${escape(JSON.stringify(result))}\n` : report(result));
+  for (const warning of result.warnings) process.stderr.write(`typesgone: warning: ${escape(warning)}\n`);
+  return result.losses.length ? 1 : 0;
 }
 
 /** @param {string[]} args */
 function options(args) {
-    try {
-        return parseArgs({
-            args,
-            options: {
-                project: { type: "string", short: "p" },
-                json: { type: "boolean" },
-                version: { type: "boolean" },
-                help: { type: "boolean", short: "h" },
-            },
-        }).values;
-    } catch (error) {
-        throw new UsageError(`${/** @type {Error} */ (error).message}\nTry: typesgone --help`);
-    }
+  try {
+    return parseArgs({
+      args,
+      options: {
+        project: { type: "string", short: "p" },
+        json: { type: "boolean" },
+        version: { type: "boolean" },
+        help: { type: "boolean", short: "h" },
+      },
+    }).values;
+  } catch (error) {
+    throw new UsageError(`${/** @type {Error} */ (error).message}\nTry: typesgone --help`);
+  }
 }
