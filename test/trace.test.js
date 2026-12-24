@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { symlinkSync } from "node:fs";
+import path from "node:path";
 import { test } from "node:test";
 import { compareWithTsc, json, manifest, project, VERSIONS } from "./helper.js";
 
@@ -167,6 +169,19 @@ const wrong: number = pkg.box.value; // lost
 `,
     });
     compareWithTsc(made);
+});
+
+test("packages behind links, as pnpm installs them", () => {
+    const made = project({
+        ".pnpm/pkg@1/node_modules/pkg/package.json": manifest("pkg", { dependencies: { dep: "1" } }),
+        ".pnpm/pkg@1/node_modules/pkg/index.d.ts": `import { Found, Gone } from "dep"; export declare const found: Found; export declare const x: Gone;`,
+        ".pnpm/pkg@1/node_modules/dep/package.json": manifest("dep"),
+        ".pnpm/pkg@1/node_modules/dep/index.d.ts": "export interface Found { a: 1 }",
+        "./app.ts": 'import { found, x } from "pkg";\nfound.nonsense(); // checked\nx.nonsense(); // lost\n',
+    });
+    symlinkSync(".pnpm/pkg@1/node_modules/pkg", path.join(made.dir, "node_modules/pkg"));
+    const [cause] = compareWithTsc(made).causes;
+    assert.deepEqual([cause.fault, cause.package], ["version", "pkg"]);
 });
 
 test("a healthy package gives no report", () => {

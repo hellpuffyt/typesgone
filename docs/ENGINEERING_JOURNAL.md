@@ -24,8 +24,8 @@ types, with a use of `a.uuid`, whose type comes from Node's `crypto`. The two un
 
 ## 3. TypeScript 7
 
-`typescript@7.1.2` has no `createProgram`. The choice was between its new interface and TypeScript 6 as a
-dependency. Version 6 was taken: one way of working for all projects. Cross-check with the real `tsc` 7.1.2 on the
+`typescript@7.1.2` has no `createProgram`. It has a new interface (`typescript/sync` and others), which was not
+examined. TypeScript 6 as a dependency gives one way of working for all projects, so that was taken. Cross-check with the real `tsc` 7.1.2 on the
 broken package: it reports 28 missing names with `skipLibCheck` off; typesgone finds 2 that reach the code and 26
 that do not.
 
@@ -54,9 +54,20 @@ cannot be resolved` and `Unsafe call of a type that could not be resolved`. Righ
 | supabase-js 2.121.0, no DOM | `Blob`, `setup`                                                    | issue 2974; with Node.js types `tsc` rejects the line |
 | @cfpb/design-system-react   | nothing                                                            | `tsc` itself reports the import, so nothing is silent |
 
-For false alarms, one project imported 17 entry points of 16 popular packages (zod, hono, drizzle-orm, vite, react, rxjs and others)
-without Node.js types: 359 missing names, none reached the code, no report. That file hardly used the
-packages, so this is not a false-alarm rate.
+For false alarms, one file of about 60 lines used 16 popular packages in earnest (zod, valibot, hono, drizzle-orm,
+supabase-js, query-core, vite, react, commander, fastify, kysely, ioredis, undici, octokit, openai, rxjs), with
+TypeScript 5.9.3, browser and Node.js types. Result: nothing lost, and `tsc` had no errors. typesgone took 11 s, `tsc` 3 s.
+One file is not a false-alarm rate.
+
+Then the browser and Node.js types were removed, and nonsense was put into five of the places in question:
+
+| Code                                         | typesgone | typescript-eslint | `tsc` after the types are back |
+| -------------------------------------------- | --------- | ----------------- | ------------------------------ |
+| `c.json({ a: 1 }).nonsense.deeper` (hono)    | reported  | reported          | error                          |
+| `new Redis().get({ nonsense: true })`        | reported  | silent            | error                          |
+| `request({ nonsense: true })` (undici)       | reported  | silent            | error                          |
+| `new Agent({ connect: { nonsense: true } })` | reported  | silent            | error                          |
+| `new Redis().expire("a", ...)`, first value  | reported  | silent            | not probed                     |
 
 ## 6. What the deliberate faults found
 

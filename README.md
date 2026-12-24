@@ -83,8 +83,9 @@ dependency in its `package.json`, Node.js, the browser or a newer JavaScript ver
   what a complicated conditional type makes of it, can be unchecked too without being listed.
 - **"The package is at fault" is a judgement from its files.** With `"module": "nodenext"`, for example, a
   package written for bundlers only gets this verdict.
-- **TypeScript 7 projects are analysed with TypeScript 6.** Version 7 does not have the programming interface
-  that this needs. Projects with version 5 or 6 are analysed with their own copy. The two can differ in details.
+- **TypeScript 7 projects are analysed with TypeScript 6.** typesgone uses the older programming interface, which
+  version 7 does not have. Projects with version 5 or 6 are analysed with their own copy. The two can differ in
+  details. Tested with 5.0.4, 5.9.3 and 6.0.3; it also uses a few internal functions of TypeScript, so a new version can break it.
 - **It sees `.ts`, `.tsx` and what else your `tsconfig.json` lists**, not code inside `.vue`, `.svelte` or
   `.astro` files. A `tsconfig.json` that only has `references` has to be checked one project at a time.
 - **It loads your project twice**, so it needs more time and memory than `tsc`.
@@ -94,12 +95,12 @@ dependency in its `package.json`, Node.js, the browser or a newer JavaScript ver
 
 Checked on 24 December 2026.
 
-| Tool                                                                                   | What it does                                                                  | Difference                                                                                                                            |
-| -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| [typescript-eslint](https://typescript-eslint.io/rules/no-unsafe-member-access/)       | Its `no-unsafe-*` rules report the use of "a type that could not be resolved" | If you use its type-checked rules, you already get a warning in most places. It does not say which package or missing type caused it. |
-| `tsc --skipLibCheck false`                                                             | Prints every error in every package                                           | It does not say which errors touch your code. One package in our tests gave 28 errors, and two of them mattered.                      |
-| [Are the types wrong?](https://github.com/arethetypeswrong/arethetypeswrong.github.io) | Checks how one package resolves, for its author                               | Looks at a package, not at your code.                                                                                                 |
-| [type-coverage](https://github.com/plantain-00/type-coverage)                          | Counts `any` in your code                                                     | In our test, version 2.31.3 with `--strict` did not count a type that was lost this way.                                              |
+| Tool                                                                                   | What it does                                                                  | Difference                                                                                                                                                                                                                       |
+| -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [typescript-eslint](https://typescript-eslint.io/rules/no-unsafe-member-access/)       | Its `no-unsafe-*` rules report the use of "a type that could not be resolved" | If you use its type-checked rules, you already get a warning where you read such a value. They do not name the package or the missing type, and in our test they said nothing about unchecked values that you pass to a package. |
+| `tsc --skipLibCheck false`                                                             | Prints every error in every package                                           | It does not say which errors touch your code. One package in our tests gave 28 errors, and two of them mattered.                                                                                                                 |
+| [Are the types wrong?](https://github.com/arethetypeswrong/arethetypeswrong.github.io) | Checks how one package resolves, for its author                               | Looks at a package, not at your code.                                                                                                                                                                                            |
+| [type-coverage](https://github.com/plantain-00/type-coverage)                          | Counts `any` in your code                                                     | In our test, version 2.31.3 with `--strict` did not count a type that was lost this way.                                                                                                                                         |
 
 The [measurements](docs/ENGINEERING_JOURNAL.md#4-neighbours-run-on-the-same-file) are in the journal.
 
