@@ -143,6 +143,32 @@ export declare const user: User; export declare const part: Part;`,
     assert.deepEqual(names(compareWithTsc(made)), ["GoneTable", "goneSchema"]);
 });
 
+test("traces through everyday code", () => {
+    const made = project({
+        "pkg/package.json": manifest("pkg"),
+        "pkg/index.d.ts": `import { Base } from "./gone";
+export declare class Child extends Base { own: number }
+export declare function wrap<T>(value: T): GoneWrap<T>;
+export declare const record: Record<string, GoneValue>;
+export declare const pair: [GoneFirst, number];
+export type Box<T = GoneDefault> = { value: T };
+export declare const box: Box;`,
+        "./app.ts": `import * as pkg from "pkg";
+new pkg.Child().nonsense.deeper; // checked
+pkg.wrap(1).nonsense.deeper; // lost
+const waited = (await Promise.all([pkg.wrap(1)]))[0]; // lost
+const spread = { ...pkg.pair[0], own: 1 }; // lost
+spread.nonsense.deeper; // lost
+const either = pkg.record.a ?? 5; // lost
+either.nonsense.deeper; // lost
+pkg.pair[1].nonsense; // checked
+let value: pkg.Box["value"]; // lost
+const wrong: number = pkg.box.value; // lost
+`,
+    });
+    compareWithTsc(made);
+});
+
 test("a healthy package gives no report", () => {
     const made = project({
         "pkg/package.json": manifest("pkg"),
