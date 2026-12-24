@@ -1,0 +1,25 @@
+name: Wrong or missing result
+description: typesgone reported a healthy type, missed a lost one, blamed the wrong side, or failed
+labels: [bug]
+body:
+  - type: textarea
+    id: output
+    attributes:
+      label: Output of typesgone --json
+      description: It holds file names and pieces of your code. Remove what is private first.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should it have said, and how do you know?
+      description: What tsc says about a wrong property on that value is the best evidence.
+    validations:
+      required: true
+  - type: textarea
+    id: repeat
+    attributes:
+      label: How to repeat it
+      description: The package and its version, tsconfig.json, and the smallest piece of code.
+    validations:
+      required: true

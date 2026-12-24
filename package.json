@@ -1,0 +1,38 @@
+{
+  "name": "typesgone",
+  "version": "0.1.0",
+  "description": "Find the package types that silently became any in your TypeScript project, and the missing type behind each",
+  "license": "MIT",
+  "author": "Hellpuff",
+  "repository": "github:hellpuffyt/typesgone",
+  "type": "module",
+  "bin": "bin/typesgone.js",
+  "files": [
+    "bin",
+    "src",
+    "docs/*.md",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "check": "node node_modules/typescript/bin/tsc -p .",
+    "format": "prettier --write .",
+    "lint": "prettier --check .",
+    "test": "node --test --test-concurrency=1",
+    "faults": "node tools/faults.js"
+  },
+  "dependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "6.0.3"
+  },
+  "devDependencies": {
+    "prettier": "3.10.3",
+    "ts5": "npm:typescript@5.9.3",
+    "ts7": "npm:typescript@7.1.2"
+  },
+  "prettier": {
+    "printWidth": 120
+  }
+}
