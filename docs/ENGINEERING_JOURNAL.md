@@ -98,7 +98,10 @@ A review of the first version found three serious gaps. All three are fixed, and
 - **Exit code 0 when dependencies are not installed.** A test had fixed this wrong result in place. It is 2 now.
 
 Smaller ones: an install command was printed for any text that a package used as a module name, and TypeScript 4 was
-analysed without a warning. Some gaps stay, and the README lists them. We ran one file with such places through typescript-eslint 8.77.0, `recommendedTypeChecked`:
+analysed without a warning. 22 of the new tests fail with the old source.
+
+Some gaps stay, and the README lists them. We ran one file with such places through typescript-eslint 8.77.0,
+`recommendedTypeChecked`:
 
 | Code, with a type `Missing` from the package             | typesgone | typescript-eslint |
 | -------------------------------------------------------- | --------- | ----------------- |
