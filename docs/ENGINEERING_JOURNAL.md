@@ -69,6 +69,11 @@ Then the browser and Node.js types were removed, and nonsense was put into five 
 | `new Agent({ connect: { nonsense: true } })` | reported  | silent            | error                          |
 | `new Redis().expire("a", ...)`, first value  | reported  | silent            | not probed                     |
 
+The check was repeated with the current version, after the changes in section 7: the healthy file still gives
+nothing lost, and 33 unresolved types that were not traced. Without browser and Node.js types there are 7 places.
+The new one is the result of `parseBody()` of hono, `Record<string, string | File>`: `tsc` accepts nonsense on its
+values without the types and rejects it with them.
+
 ## 6. What the deliberate faults found
 
 The fault "skip the check that a place was `any` before" was not caught at first. The reason was a real gap:
@@ -78,25 +83,50 @@ now reported, and a test holds both sides.
 The runner itself was wrong once: a later change of the report made one of its patterns outdated, and only the run
 from a fresh clone showed it. It now checks all patterns before it starts.
 
-## 7. Test runs
+Later, "defaults of type parameters are forgotten" was not caught. Such a mistake would blame a deliberate
+`type Loose<A, B = A> = any` on the package. A test holds this now.
+
+## 7. What an independent review found
+
+A review of the first version found three serious gaps. All three are fixed, and the examples are tests now.
+
+- **Types that exist, used wrongly.** `Buffer<ArrayBuffer>` with @types/node 20, or `Uint8Array<ArrayBuffer>` with
+  TypeScript 5.6, also becomes `any`, and the tool knew only names that lead nowhere. The review found this with
+  current versions of sharp, @msgpack/msgpack, @noble/hashes and uint8array-extras. The verdict for these is `version`.
+- **Damage inside arrays, callbacks and helper types.** The tool did not see it, and yet the summary said that the
+  type "does not reach your code". It now looks inside, and the summary says only what was not traced.
+- **Exit code 0 when dependencies are not installed.** A test had fixed this wrong result in place. It is 2 now.
+
+Smaller ones: an install command was printed for any text that a package used as a module name, and TypeScript 4 was
+analysed without a warning. Some gaps stay, and the README lists them. We ran one file with such places through typescript-eslint 8.77.0, `recommendedTypeChecked`:
+
+| Code, with a type `Missing` from the package             | typesgone | typescript-eslint |
+| -------------------------------------------------------- | --------- | ----------------- |
+| `const x: Mine = pkg.objectWithOneMissingProperty`       | silent    | silent            |
+| `class A implements pkg.Face`, its method gets a Missing | silent    | silent            |
+| `const x: pkg.Box<Mine> = pkg.boxOfMissing`              | silent    | reported          |
+| `pkg.missing * 2`                                        | reported  | silent            |
+| `const x = pkg.objectWithOneMissingProperty.a.zzz`       | reported  | reported          |
+
+## 8. Test runs
 
 macOS 27.0.1 (arm64), Node.js 24.19.0, from a fresh clone, `npm test`:
 
 ```text
-ℹ tests 52
-ℹ pass 52
+ℹ tests 75
+ℹ pass 75
 ℹ fail 0
 ```
 
 Linux (Debian container, arm64), Node.js 22.24.0, `npm test`:
 
 ```text
-# tests 52
-# pass 52
+# tests 75
+# pass 75
 # fail 0
 ```
 
-`npm run faults` on macOS: 21 of 21 caught. The trace and verdict tests also passed once with TypeScript 5.0.4 in
+`npm run faults` on macOS: 39 of 39 caught. The trace and verdict tests also passed once with TypeScript 5.0.4 in
 place of 5.9.3, with the target lowered to `es2022`, which is the newest that 5.0 knows.
 
 Not run: x64 machines, Windows, Yarn Plug'n'Play, and the workflow on GitHub. Coverage was not measured.

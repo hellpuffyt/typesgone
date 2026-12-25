@@ -4,6 +4,15 @@
 needs" look the same to TypeScript. typesgone follows the name to the last file that still knows it, and
 then uses the first rule that fits.
 
+If the type exists but is used in a way that it does not allow, the name does not matter. This is the case for a
+wrong number of type arguments (`Uint8Array<ArrayBuffer>` with TypeScript 5.6), for a property that is not there
+(`Options["removed"]`) and for a value used as a type:
+
+| The type is from | Verdict                                               |
+| ---------------- | ----------------------------------------------------- |
+| another package  | `version`: the installed versions do not fit together |
+| the same package | `package`                                             |
+
 If the name comes from an import:
 
 | It comes from                                                             | Verdict                                               |
@@ -32,5 +41,8 @@ If the name has no import:
 The lists of browser, JavaScript and Node.js names come from the versions of TypeScript and `@types/node` that
 typesgone brings with it. The well-known globals are a short list in
 [src/origin.js](../src/origin.js), so a global from a less known package can be blamed on the wrong side.
+
+An install command is only suggested for a valid package name. If the package does not list the name, check first
+that the package on npm is the right one: the name can belong to somebody else.
 
 A type that reaches your code is reported with every verdict: in all three cases your code is not checked.
