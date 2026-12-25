@@ -1,7 +1,8 @@
 import { styleText } from "node:util";
 
 const LIMIT = 10;
-const CLEAN = "No type in your code was lost.";
+const CLEAN = "No lost type was found.";
+const NO_ANSWER = "No answer: imports are missing.";
 
 /**
  * Names, messages and source text come from other people's packages. Without this, a control character in
@@ -22,11 +23,11 @@ const FAULT = {
 
 /** @param {ReturnType<typeof import("./analyze.js").analyze>} result */
 export function report(result) {
-  const { losses, causes, unreached, files, typescript, projectTypescript } = result;
+  const { losses, causes, untraced, unresolvedImports, files, typescript, projectTypescript } = result;
   const other = projectTypescript && projectTypescript !== typescript ? ` (your project has ${projectTypescript})` : "";
   const checked = `Checked ${count(files, "file")} with TypeScript ${typescript}${other}.`;
-  const rest = unreached
-    ? `${count(unreached, "other unresolved type")} in packages ${unreached === 1 ? "does" : "do"} not reach your code.`
+  const rest = untraced
+    ? `${count(untraced, "other unresolved type")} in packages ${untraced === 1 ? "was" : "were"} not traced to your code.`
     : "";
   /** @type {string[]} */
   const lines = [];
@@ -47,7 +48,14 @@ export function report(result) {
     }
     lines.push("");
   }
-  lines.push(losses.length ? `${count(losses.length, "place")} in your code lost type checking.` : CLEAN);
+  if (losses.length) lines.push(`${count(losses.length, "place")} in your code lost type checking.`);
+  else lines.push(unresolvedImports.length ? NO_ANSWER : CLEAN);
+  if (unresolvedImports.length) {
+    lines.push(`Your code imports what TypeScript cannot find: ${unresolvedImports.join(", ")}`);
+    lines.push(
+      "Nothing from there was checked. Install the dependencies, and build the packages of a monorepo, first.",
+    );
+  }
   lines.push(checked, ...(rest ? [rest] : []));
   return `${lines.map((line) => color(escape(line))).join("\n")}\n`;
 }
@@ -57,6 +65,7 @@ function color(line) {
   const paint = (/** @type {"red" | "yellow" | "green"} */ name, /** @type {string} */ text) =>
     styleText(name, text, { stream: process.stdout });
   if (/^\d+ places? in your code lost/.test(line)) return paint("red", line);
+  if (line === NO_ANSWER) return paint("red", line);
   if (line === CLEAN) return paint("green", line);
   return Object.values(FAULT).includes(line.trim()) ? paint("yellow", line) : line;
 }

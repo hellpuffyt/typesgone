@@ -24,6 +24,8 @@ function loadTypeScript(dir) {
   } catch {
     // No TypeScript in the project.
   }
+  if (/^[0-4]\./.test(projectVersion ?? ""))
+    throw new UsageError(`this project has TypeScript ${projectVersion}. typesgone needs version 5 or later`);
   const bundled = !/^[56]\./.test(projectVersion ?? "");
   return { ts: bundled ? require("typescript") : local("typescript"), bundled, projectVersion };
 }

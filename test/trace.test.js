@@ -72,7 +72,7 @@ for (const ts of VERSIONS) {
       "goneValue",
     ]);
     assert.ok(result.causes.every((c) => c.fault === "package" && c.package === "pkg" && c.version === "1.2.3"));
-    assert.equal(result.unreached, 2);
+    assert.equal(result.untraced, 2);
     assert.match(result.typescript, ts === "ts5" ? /^5\.9/ : /^6\.0/);
   });
 }
@@ -183,6 +183,136 @@ test("packages behind links, as pnpm installs them", () => {
   assert.deepEqual([cause.fault, cause.package], ["version", "pkg"]);
 });
 
+for (const ts of VERSIONS) {
+  test(`looks inside containers, callbacks and helper types with ${ts}`, () => {
+    const made = project(
+      {
+        "pkg/package.json": manifest("pkg"),
+        "pkg/index.d.ts": `export interface Good { type: "p"; a: 1 }
+export declare function list(): Promise<GoneItem[]>;
+export declare function each(callback: (item: GoneArgument) => void): void;
+export declare function ask(callback: () => GoneAnswer): void;
+export declare const picked: Pick<GonePicked, "a">;
+export type Message = Good | GoneMessage;
+export type Part = Extract<Message, { type: "p" }>;
+export type Same = NonNullable<Part>;
+export declare function next(): Same;
+export declare const map: Map<string, GoneEntry>;
+export declare const hook: () => GoneHook;
+export declare const fine: { list: Good[]; map: Map<string, Good> };`,
+        "./app.ts": `import * as pkg from "pkg";
+interface Mine { zzz: string }
+const mine: Mine[] = await pkg.list(); // lost
+mine[0]!.zzz.length;
+pkg.each((item: Mine) => void item.zzz.length); // lost
+const handler = (item: Mine) => void item.zzz;
+pkg.each(handler); // lost
+pkg.each(() => {});
+pkg.ask(() => 5); // lost
+pkg.picked.a.nonsense.deeper; // lost
+pkg.next().nonsense.deeper; // lost
+const entries: Map<string, Mine> = pkg.map; // lost
+const [state, setState] = pkg.hook(); // lost
+setState(state.nonsense); // lost
+const later = state.nonsense; // lost
+later.deeper; // lost
+for (const one of later) one.nonsense; // lost
+const waited = await later; // lost
+waited.nonsense; // lost
+const good: Mine[] = pkg.fine.list; // checked
+const goodMap: Map<string, Mine> = pkg.fine.map; // checked
+`,
+      },
+      { ts },
+    );
+    const result = compareWithTsc(made);
+    assert.deepEqual(names(result), [
+      "GoneAnswer",
+      "GoneArgument",
+      "GoneEntry",
+      "GoneHook",
+      "GoneItem",
+      "GoneMessage",
+      "GonePicked",
+    ]);
+    assert.equal(result.untraced, 0);
+  });
+
+  test(`finds types that exist but are used wrongly with ${ts}`, () => {
+    const made = project(
+      {
+        "dep/package.json": manifest("dep", { version: "2.0.0" }),
+        "dep/index.d.ts": `export interface Options { kept: number; open: any }
+export interface Plain { p: number }
+export interface Two<A, B, C = B> { a: A; b: B; c: C }
+export declare const value: { v: number };`,
+        "pkg/package.json": manifest("pkg", { dependencies: { dep: "*" } }),
+        "pkg/index.d.ts": `import { Options, Plain, Two, value } from "dep";
+export declare const removed: Options["removed"];
+export declare const either: Options["kept" | "removed"];
+export declare const notGeneric: Plain<string>;
+export declare const viaImport: import("dep").Plain<string>;
+export declare const tooFew: Two<string>;
+export declare const tooMany: Two<1, 2, 3, 4>;
+export declare const notType: value;
+export declare const bytes: Promise<Array<Plain<string>>>;
+export declare const enough: Two<string, number>;
+export declare const kept: Options["kept"];
+export declare const deliberate: Options["open"];`,
+        "./app.ts": `import * as pkg from "pkg";
+pkg.removed.nonsense.deeper; // lost
+pkg.either.nonsense.deeper; // lost
+pkg.notGeneric.nonsense.deeper; // lost
+pkg.viaImport.nonsense.deeper; // lost
+pkg.tooFew.nonsense.deeper; // lost
+pkg.tooMany.nonsense.deeper; // lost
+pkg.notType.nonsense.deeper; // lost
+(await pkg.bytes)[0]!.nonsense.deeper; // lost
+pkg.enough.nonsense; // checked
+pkg.kept.nonsense; // checked
+pkg.deliberate.nonsense.deeper;
+`,
+      },
+      { ts },
+    );
+    const result = compareWithTsc(made);
+    assert.equal(result.untraced, 0);
+    assert.ok(result.causes.every((c) => c.fault === "version" && /dep 2\.0\.0/.test(c.why) && c.package === "pkg"));
+  });
+}
+
+test("a deliberate any next to a missing type is not blamed on it", () => {
+  const { dir } = project({
+    "pkg/package.json": manifest("pkg"),
+    "pkg/index.d.ts": `export type Open = any;
+export declare const open: Open; export declare const openList: Promise<any[]>; export declare const record: Record<string, any>;
+export declare function each(callback: (item: any) => void): void;
+export declare const picked: Pick<Open, "a">; export declare const extracted: Extract<Open | string, { a: 1 }>;
+export declare const both: { open: any; gone: Gone };`,
+    "./app.ts": `import * as pkg from "pkg";
+pkg.open.a.b; (await pkg.openList)[0].a.b; pkg.record.a.b; pkg.each((item: string) => item); pkg.picked.a.b;
+(pkg.extracted as any).a; pkg.both.open.a.b;
+pkg.both.gone.a.b;
+`,
+  });
+  assert.deepEqual(
+    json(dir).losses.map((l) => `${l.line} ${l.text}`),
+    ["4 pkg.both.gone"],
+  );
+});
+
+test("a file that only passes a lost type on", () => {
+  const made = project({
+    "pkg/package.json": manifest("pkg"),
+    "pkg/index.d.ts": "export declare const x: Gone; export type T = Gone; export declare const fine: number;",
+    "./app.ts": `export { fine } from "pkg";
+export { x } from "pkg"; // lost
+export type { T } from "pkg"; // lost
+`,
+  });
+  compareWithTsc(made);
+});
+
 test("a healthy package gives no report", () => {
   const made = project({
     "pkg/package.json": manifest("pkg"),
@@ -196,7 +326,7 @@ export * as self from "./index.js";`,
       'import { parse, loose, maybe, self } from "pkg";\nloose.a.nonsense(); maybe.nonsense(); self.loose.b.c();\nparse("1").nonsense(); // checked\n',
   });
   const result = compareWithTsc(made);
-  assert.equal(result.unreached, 0);
+  assert.equal(result.untraced, 0);
 });
 
 test("missing types that the author silenced are not counted, but still traced", () => {
@@ -211,7 +341,7 @@ export declare const loud: GoneLoud;`,
   });
   const result = json(dir);
   assert.deepEqual(names(result), ["B"]);
-  assert.equal(result.unreached, 1);
+  assert.equal(result.untraced, 1);
 });
 
 test("declaration files of the project itself are checked too", () => {

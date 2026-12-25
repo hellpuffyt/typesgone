@@ -108,10 +108,70 @@ function knownGlobals(ts) {
   return environment;
 }
 
-const install = (/** @type {string} */ name) => `npm install --save-dev ${name}`;
+/**
+ * The name can be any text from inside a package, and people copy this line into a shell.
+ * @param {string} name
+ */
+const isPackageName = (name) => /^(@[a-z0-9~][a-z0-9._~-]*\/)?[a-z0-9~][a-z0-9._~-]*$/i.test(name);
+const install = (/** @type {string} */ name) =>
+  isPackageName(name) ? `npm install --save-dev ${name}` : "none: this is not a valid package name";
 const typesFor = (/** @type {string} */ name) =>
   `@types/${name.startsWith("@") ? name.slice(1).replace("/", "__") : name}`;
 const REPORT = "use another version of the package, and report it there";
+
+/**
+ * A type that exists but is used in a way that it does not allow. TypeScript turns this into any as well. It
+ * happens when a package was written for another version of the package that the type comes from.
+ * @param {TS} ts @param {import("typescript").TypeChecker} checker @param {Node} node
+ * @returns {{ name: string, declaration: Node, why: string } | undefined}
+ */
+export function findMisuse(ts, checker, node) {
+  if (ts.isIndexedAccessTypeNode(node)) {
+    const object = checker.getTypeFromTypeNode(node.objectType);
+    const index = checker.getTypeFromTypeNode(node.indexType);
+    if (object.flags & ts.TypeFlags.Any || object.getStringIndexType()) return;
+    const gone = (index.isUnion() ? index.types : [index]).find(
+      (key) => key.isStringLiteral() && !checker.getPropertyOfType(checker.getApparentType(object), key.value),
+    );
+    const declaration = (object.aliasSymbol ?? object.symbol)?.declarations?.[0];
+    if (!gone?.isStringLiteral()) return;
+    return {
+      name: node.getText(),
+      declaration: declaration ?? node,
+      why: `asks for the property "${gone.value}", which is not there`,
+    };
+  }
+  const name = ts.isTypeReferenceNode(node) ? node.typeName : ts.isImportTypeNode(node) ? node.qualifier : undefined;
+  if (
+    !name ||
+    !(ts.isTypeReferenceNode(node) || ts.isImportTypeNode(node)) ||
+    (ts.isImportTypeNode(node) && node.isTypeOf)
+  )
+    return;
+  let symbol = checker.getSymbolAtLocation(name);
+  if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+  if (!symbol?.declarations?.length) return;
+  const declaration = symbol.declarations[0];
+  if (!(symbol.flags & ts.SymbolFlags.Type))
+    return { name: name.getText(), declaration, why: "is a value, not a type" };
+  const lists = symbol.declarations.flatMap((d) =>
+    ts.isInterfaceDeclaration(d) || ts.isClassDeclaration(d) || ts.isTypeAliasDeclaration(d)
+      ? [d.typeParameters ?? []]
+      : [],
+  );
+  if (!lists.length) return;
+  const most = Math.max(...lists.map((l) => l.length));
+  // One declaration of a merged interface is enough to give a parameter its default.
+  const least = Math.min(...lists.map((l) => l.filter((p) => !p.default).length));
+  const given = node.typeArguments?.length ?? 0;
+  if (given >= least && given <= most) return;
+  const takes = most === 0 ? "none" : least === most ? `${most}` : `${least} to ${most}`;
+  return {
+    name: name.getText(),
+    declaration,
+    why: `is used with ${given || "no"} type argument${given === 1 ? "" : "s"}, but takes ${takes}`,
+  };
+}
 
 /**
  * Where should this name have come from, and whose fault is it that it does not exist?
@@ -141,6 +201,24 @@ export function findOrigin(ts, program, node, dir) {
         place = declaration;
         specifier = from;
         name = importedName(ts, declaration) ?? name;
+      } else if (
+        ts.isImportEqualsDeclaration(declaration) &&
+        !ts.isExternalModuleReference(declaration.moduleReference)
+      ) {
+        // `import A = B.C`: the trail goes on at `B`.
+        const target = checker.getSymbolAtLocation(declaration.moduleReference);
+        if (!target?.declarations?.length) {
+          place = declaration;
+          name = declaration.moduleReference.getText();
+          return follow(
+            checker.resolveName(
+              firstOf(ts, declaration.moduleReference).getText(),
+              declaration,
+              ts.SymbolFlags.Alias | ts.SymbolFlags.Namespace,
+              false,
+            ),
+          );
+        }
       }
       symbol = next.call(checker, symbol);
     }
@@ -157,7 +235,7 @@ export function findOrigin(ts, program, node, dir) {
     /** @type {Node} */
     let head = ts.isTypeReferenceNode(node) ? node.typeName : ts.isTypeQueryNode(node) ? node.exprName : node;
     name = head.getText();
-    while (ts.isQualifiedName(head)) head = head.left;
+    head = firstOf(ts, head);
     // For a name from `declare module "x";` only the lookup by name gives the import itself.
     const symbol =
       checker.resolveName(head.getText(), head, ts.SymbolFlags.Alias, false) ?? checker.getSymbolAtLocation(head);
@@ -170,6 +248,12 @@ export function findOrigin(ts, program, node, dir) {
     }
   }
 
+  const misuse = findMisuse(ts, checker, node);
+  if (misuse) {
+    place = node;
+    name = misuse.name;
+    specifier = undefined;
+  }
   const source = place.getSourceFile();
   const owner = packageOf(source.fileName);
   /** @param {Fault} fault @param {string} why @param {string} fix @returns {Cause} */
@@ -209,7 +293,7 @@ export function findOrigin(ts, program, node, dir) {
       return cause(
         "package",
         `comes from '${other}', which has no types, and the package does not bring them`,
-        `${install(typesFor(other))}, if that exists, and report it to the package`,
+        `check that ${typesFor(other)} exists and is the right package, then ${install(typesFor(other))}, and report it to the package`,
       );
     }
     if (lists("peerDependencies"))
@@ -223,9 +307,21 @@ export function findOrigin(ts, program, node, dir) {
     return cause(
       "package",
       `comes from '${other}', which the package does not list as a dependency`,
-      `${install(other)}, and report it to the package`,
+      isPackageName(other)
+        ? `check that ${other} is the right package, then ${install(other)}, and report it to the package`
+        : install(other),
     );
   };
+
+  if (misuse) {
+    const provider = packageOf(misuse.declaration.getSourceFile().fileName);
+    if (!provider || provider.dir === owner?.dir) return cause("package", misuse.why, REPORT);
+    return cause(
+      "version",
+      `${misuse.why} in ${provider.name} ${provider.version}`,
+      `use versions of ${provider.name} and ${owner?.name ?? "this file"} that fit together`,
+    );
+  }
 
   if (specifier && ts.isStringLiteral(specifier)) {
     const wanted = specifier.text;
@@ -320,6 +416,15 @@ function nodeFix(dir) {
     if (existsSync(path.join(at, "node_modules/@types/node/package.json")))
       return 'add "node" to "types" in tsconfig.json';
     if (at === path.dirname(at)) return install("@types/node");
+  }
+}
+
+/** The `A` in `A.B.C`. @param {TS} ts @param {Node} name */
+function firstOf(ts, name) {
+  while (true) {
+    if (ts.isQualifiedName(name)) name = name.left;
+    else if (ts.isPropertyAccessExpression(name)) name = name.expression;
+    else return name;
   }
 }
 

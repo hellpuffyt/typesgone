@@ -17,26 +17,31 @@ const FAULTS = [
     "",
     "cli",
   ],
-  ["findings exit with 0", "src/cli.js", "result.losses.length ? 1 : 0", "0", "cli"],
+  ["findings exit with 0", "src/cli.js", "if (result.losses.length) return 1;", "", "cli"],
   ["the report is not escaped", "src/report.js", "color(escape(line))", "color(line)", "cli"],
   ["the JSON is not escaped", "src/cli.js", "escape(JSON.stringify(result))", "JSON.stringify(result)", "cli"],
   ["error messages are not escaped", "bin/typesgone.js", "${safe}", "${message}", "cli"],
   ["config errors are ignored", "src/project.js", "if (fatal)", "if (false)", "cli"],
-  ["missing imports are not mentioned", "src/analyze.js", "if (notFound.size)", "if (false)", "cli"],
   ["every any is reported as lost", "src/analyze.js", "if (!ids.length || ", "if (", "trace"],
-  ["typed code is reported as lost", "src/analyze.js", "if (!isUnchecked(type(checker))) return;", "", "trace"],
+  [
+    "typed code is reported as lost",
+    "src/analyze.js",
+    "if (!types(checker).some((t) => isUnchecked(t))) return;",
+    "",
+    "trace",
+  ],
   [
     "mapped types are forgotten",
     "src/analyze.js",
-    "if (!isUnchecked(type(checker)))",
-    "if (!isAny(type(checker)))",
+    "const isOpen = (type) => isAny(type) ||",
+    "const isOpen = (type) => isAny(type); void",
     "trace",
   ],
-  ["only the missing member of a union is marked", "src/analyze.js", "outer = outer.parent;", "break;", "trace"],
+  ["only the missing member of a union is marked", "src/analyze.js", "node = node.parent;", "break;", "trace"],
   [
     "values that go into a missing type are forgotten",
     "src/analyze.js",
-    "compare(node, (c) => c.getContextualType(node))",
+    "compare(node, (c) => [c.getContextualType(node)]);",
     "void 0",
     "trace",
   ],
@@ -48,12 +53,79 @@ const FAULTS = [
     "symbol = undefined;",
     "trace",
   ],
-  ["silenced types are counted", "src/analyze.js", "if (!/@ts-(ignore|expect-error)/.test(above)) ", "", "trace"],
+  ["silenced types are counted", "src/analyze.js", "if (!isSilenced(node)) open", "open", "trace"],
   ["Node.js globals are blamed on the package", "src/origin.js", "if (nodeNames.has(head))", "if (false)", "origin"],
   ["Node.js modules are blamed on the package", "src/origin.js", "if (isBuiltin(wanted))", "if (false)", "origin"],
   ["browser types are blamed on the package", "src/origin.js", "if (dom.has(head))", "if (false)", "origin"],
   ["every unknown name is blamed on the project", "src/origin.js", "if (nodeNames.has(head))", "if (true)", "origin"],
   ["peer dependencies are ignored", "src/origin.js", '"peerDependencies"', '"nothing"', "origin"],
+  ["wrongly used types are forgotten", "src/analyze.js", " || !!findMisuse(ts, checker, node)", "", "trace"],
+  [
+    "defaults of type parameters are forgotten",
+    "src/origin.js",
+    "l.filter((p) => !p.default).length",
+    "l.length",
+    "trace",
+  ],
+  ["containers are not opened", "src/analyze.js", "return c.getTypeArguments(", "return [].concat(", "trace"],
+  ["a container is blamed for its healthy part", "src/analyze.js", "!isOpened(node) || ", "true || ", "trace"],
+  ["errors that tsc shows are reported", "src/analyze.js", "!isVisibleError(node) && ", "", "trace"],
+  ["callbacks are forgotten", "src/analyze.js", "compare(node, (c) => exchanged(c, node));", "", "trace"],
+  [
+    "parameters that a callback ignores are reported",
+    "src/analyze.js",
+    ".slice(0, own.parameters.length)",
+    "",
+    "trace",
+  ],
+  ["helper types lose the mark", "src/analyze.js", "[key: string]: ${m}; ", "", "trace"],
+  ["loops lose the mark", "src/analyze.js", "[Symbol.iterator](): IterableIterator<${m}>; ", "", "trace"],
+  [
+    "damage does not pass through an alias",
+    "src/analyze.js",
+    "if (damage(outer, aliases.get(alias) ?? [])) news = true;",
+    "",
+    "trace",
+  ],
+  [
+    "passed-on types are forgotten",
+    "src/analyze.js",
+    "if (ts.isExportSpecifier(node)) {",
+    "if (ts.isExportSpecifier(node)) {\n return;",
+    "trace",
+  ],
+  [
+    "misuse is always the package's fault",
+    "src/origin.js",
+    'if (!provider || provider.dir === owner?.dir) return cause("package", misuse.why',
+    'return cause("package", misuse.why',
+    "origin",
+  ],
+  [
+    "import aliases are blamed on the package",
+    "src/origin.js",
+    "ts.isImportEqualsDeclaration(declaration) &&",
+    "false &&",
+    "origin",
+  ],
+  ["any text becomes an install command", "src/origin.js", "isPackageName(name) ?", "true ?", "origin"],
+  ["missing imports give exit code 0", "src/cli.js", "result.unresolvedImports.length ? 2 : 0", "0", "cli"],
+  [
+    "only plain imports are looked at",
+    "src/analyze.js",
+    "else if (ts.isExportDeclaration(node)) module",
+    "else if (!ts.isImportDeclaration(node)) return;\n  else if (ts.isExportDeclaration(node)) module",
+    "cli",
+  ],
+  [
+    "missing imports look like a clean result",
+    "src/report.js",
+    "unresolvedImports.length ? NO_ANSWER : CLEAN",
+    "CLEAN",
+    "cli",
+  ],
+  ["silenced imports stop the answer", "src/analyze.js", " && !isSilenced(node))", ")", "cli"],
+  ["TypeScript 4 is accepted", "src/project.js", "/^[0-4]\\./", "/^x/", "cli"],
 ];
 
 for (const [, file, original] of FAULTS) {
@@ -73,12 +145,14 @@ try {
   for (const part of ["bin", "src", "test", "package.json"])
     cpSync(path.join(root, part), path.join(copy, part), { recursive: true });
   symlinkSync(path.join(root, "node_modules"), path.join(copy, "node_modules"));
-  const only = process.argv[2];
+  // All of them, or for example `trace 1/5` for the first fifth of the faults for test/trace.test.js.
+  const [only, slice = "1/1"] = process.argv.slice(2);
+  const [part, parts] = slice.split("/").map(Number);
   for (const test of ["cli", "origin", "trace"]) {
     if (only && only !== test) continue;
     if (!passes(test)) throw new Error(`${test}.test.js fails without a fault`);
-    for (const [title, file, original, fault, by] of FAULTS) {
-      if (by !== test) continue;
+    for (const [index, [title, file, original, fault]] of FAULTS.filter(([, , , , by]) => by === test).entries()) {
+      if (index % parts !== part - 1) continue;
       const target = path.join(copy, file);
       const text = readFileSync(target, "utf8");
       writeFileSync(

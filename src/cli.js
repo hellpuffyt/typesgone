@@ -32,7 +32,8 @@ export function main(args) {
   // JSON.stringify leaves some control and direction characters as they are.
   process.stdout.write(values.json ? `${escape(JSON.stringify(result))}\n` : report(result));
   for (const warning of result.warnings) process.stderr.write(`typesgone: warning: ${escape(warning)}\n`);
-  return result.losses.length ? 1 : 0;
+  if (result.losses.length) return 1;
+  return result.unresolvedImports.length ? 2 : 0;
 }
 
 /** @param {string[]} args */

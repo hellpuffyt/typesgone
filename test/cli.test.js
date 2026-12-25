@@ -127,10 +127,57 @@ test("an option that only a newer TypeScript knows is a warning", () => {
   assert.match(result.stderr, /warning.*optionFromTheFuture/);
 });
 
-test("says so when the project's own imports cannot be found", () => {
-  const { status, stderr } = run(project({ "./app.ts": 'import { a } from "not-installed";\na();\n' }).dir);
+const importForms = {
+  import: 'import { a } from "not-there";\na();\n',
+  "export from": 'export { a } from "not-there";\n',
+  "export * from": 'export * from "not-there";\n',
+  "import = require": 'import a = require("not-there");\na();\n',
+  "await import": 'const a = await import("not-there");\na.b();\n',
+  "import type": 'let a: import("not-there").A;\n',
+};
+for (const [title, app] of Object.entries(importForms)) {
+  test(`no answer when a module is not found: ${title}`, () => {
+    const { status, stdout } = run(project({ "./app.ts": app }).dir);
+    assert.equal(status, 2);
+    assert.match(stdout, /^No answer: imports are missing\.\n.*cannot find: not-there\n/);
+    assert.doesNotMatch(stdout, /No lost type/);
+  });
+}
+
+test("a finding counts even if another import is missing", () => {
+  const { dir } = project({
+    ...BROKEN,
+    "./app.ts": `import "./style.css"; import "not-there-a";\nimport b from "not-there-b";\n${APP}`,
+  });
+  const result = json(dir);
+  assert.equal(result.status, 1);
+  assert.deepEqual(result.unresolvedImports, ["not-there-b"]);
+  assert.match(
+    run(dir).stdout,
+    /1 place in your code lost.*\nYour code imports what TypeScript cannot find: not-there-b/,
+  );
+});
+
+test("an import that the author silenced is no reason to give no answer", () => {
+  const { dir } = project({ "./app.ts": '// @ts-ignore\nconst a = await import("not-there");\nexport { a };\n' });
+  assert.equal(run(dir).status, 0);
+});
+
+test("never says that an unresolved type is harmless", () => {
+  const { dir } = project({ ...BROKEN, "./app.ts": 'import * as pkg from "pkg";\nexport const type = typeof pkg;\n' });
+  const { status, stdout } = run(dir);
   assert.equal(status, 0);
-  assert.match(stderr, /warning: cannot find.*not-installed/);
+  assert.equal(
+    stdout,
+    "No lost type was found.\nChecked 1 file with TypeScript 6.0.3.\n1 other unresolved type in packages was not traced to your code.\n",
+  );
+});
+
+test("a TypeScript before version 5 gets no answer", () => {
+  const old = { "typescript/package.json": { name: "typescript", version: "4.9.5" } };
+  const { status, stderr } = run(project({ ...BROKEN, ...old }, { ts: null }).dir);
+  assert.equal(status, 2);
+  assert.match(stderr, /TypeScript 4\.9\.5.*needs version 5/);
 });
 
 test("reports in colour only when asked to by the terminal", () => {
