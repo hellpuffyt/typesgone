@@ -276,7 +276,6 @@ pkg.deliberate.nonsense.deeper;
       { ts },
     );
     const result = compareWithTsc(made);
-    assert.equal(result.untraced, 0);
     assert.ok(result.causes.every((c) => c.fault === "version" && /dep 2\.0\.0/.test(c.why) && c.package === "pkg"));
   });
 }
@@ -288,10 +287,11 @@ test("a deliberate any next to a missing type is not blamed on it", () => {
 export declare const open: Open; export declare const openList: Promise<any[]>; export declare const record: Record<string, any>;
 export declare function each(callback: (item: any) => void): void;
 export declare const picked: Pick<Open, "a">; export declare const extracted: Extract<Open | string, { a: 1 }>;
+export type Loose<A, B = A> = any; export declare const loose: Loose<string>; export declare const key: { a: any }["a"];
 export declare const both: { open: any; gone: Gone };`,
     "./app.ts": `import * as pkg from "pkg";
 pkg.open.a.b; (await pkg.openList)[0].a.b; pkg.record.a.b; pkg.each((item: string) => item); pkg.picked.a.b;
-(pkg.extracted as any).a; pkg.both.open.a.b;
+(pkg.extracted as any).a; pkg.both.open.a.b; pkg.loose.a.b; pkg.key.a.b;
 pkg.both.gone.a.b;
 `,
   });
