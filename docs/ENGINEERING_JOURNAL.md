@@ -111,25 +111,34 @@ Some gaps stay, and the README lists them. We ran one file with such places thro
 | `pkg.missing * 2`                                        | reported  | silent            |
 | `const x = pkg.objectWithOneMissingProperty.a.zzz`       | reported  | reported          |
 
+A second review found three more false "fine" answers, all with exit code 0. They are fixed and tested:
+
+- a callback written as a method, as in `on({ data(message: Mine) {} })`
+- a function from the package that you assign to a function type of your own
+- `Options[string]` and `Options[number]` on a type without such an index
+
+The same review ran 37 healthy packages in two dense files, and the source of `ky` (31 files): no false alarm. We
+repeated these three runs after the fixes with the same result.
+
 ## 8. Test runs
 
 macOS 27.0.1 (arm64), Node.js 24.19.0, from a fresh clone, `npm test`:
 
 ```text
-ℹ tests 75
-ℹ pass 75
+ℹ tests 76
+ℹ pass 76
 ℹ fail 0
 ```
 
 Linux (Debian container, arm64), Node.js 22.24.0, `npm test`:
 
 ```text
-# tests 75
-# pass 75
+# tests 76
+# pass 76
 # fail 0
 ```
 
-`npm run faults` on macOS: 39 of 39 caught. The trace and verdict tests also passed once with TypeScript 5.0.4 in
+`npm run faults` on macOS: 47 of 47 caught. The trace and verdict tests also passed once with TypeScript 5.0.4 in
 place of 5.9.3, with the target lowered to `es2022`, which is the newest that 5.0 knows.
 
 Not run: x64 machines, Windows, Yarn Plug'n'Play, and the workflow on GitHub. Coverage was not measured.
