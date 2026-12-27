@@ -74,8 +74,8 @@ const FAULTS = [
   [
     "parameters that a callback ignores are reported",
     "src/analyze.js",
-    ".slice(0, own.parameters.length)",
-    "",
+    "parameters(s, own.parameters.length)",
+    "parameters(s, 99)",
     "trace",
   ],
   ["helper types lose the mark", "src/analyze.js", "[key: string]: ${m}; ", "", "trace"],
