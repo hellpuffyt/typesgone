@@ -199,7 +199,10 @@ export type Same = NonNullable<Part>;
 export declare function next(): Same;
 export declare const map: Map<string, GoneEntry>;
 export declare const hook: () => GoneHook;
-export declare const fine: { list: Good[]; map: Map<string, Good> };`,
+export declare const fine: { list: Good[]; map: Map<string, Good> };
+export declare function on(handlers?: { data?(item: GoneData): void; make?(): GoneMade; ok?(good: Good): void }): void;
+export declare const make: () => GoneResult;
+export declare const take: (item: GoneTaken) => void;`,
         "./app.ts": `import * as pkg from "pkg";
 interface Mine { zzz: string }
 const mine: Mine[] = await pkg.list(); // lost
@@ -221,6 +224,16 @@ const waited = await later; // lost
 waited.nonsense; // lost
 const good: Mine[] = pkg.fine.list; // checked
 const goodMap: Map<string, Mine> = pkg.fine.map; // checked
+pkg.on({ data(item: Mine) { item.zzz.length } }); // lost
+pkg.on({ make() { return 5; } }); // lost
+const data = (item: Mine) => void item.zzz;
+pkg.on({ data }); // lost
+pkg.on({ ok(good: Mine) {} }); // checked
+pkg.on({ data() {} });
+({ data(item: Mine) { item.zzz.length } });
+const made: () => Mine = pkg.make; // lost
+const taken: (item: Mine) => void = pkg.take; // lost
+const ignored: () => void = pkg.make;
 `,
       },
       { ts },
@@ -229,11 +242,15 @@ const goodMap: Map<string, Mine> = pkg.fine.map; // checked
     assert.deepEqual(names(result), [
       "GoneAnswer",
       "GoneArgument",
+      "GoneData",
       "GoneEntry",
       "GoneHook",
       "GoneItem",
+      "GoneMade",
       "GoneMessage",
       "GonePicked",
+      "GoneResult",
+      "GoneTaken",
     ]);
     assert.equal(result.untraced, 0);
   });
@@ -250,6 +267,8 @@ export declare const value: { v: number };`,
         "pkg/index.d.ts": `import { Options, Plain, Two, value } from "dep";
 export declare const removed: Options["removed"];
 export declare const either: Options["kept" | "removed"];
+export declare const byNumber: Options[number];
+export declare const byString: Options[string];
 export declare const notGeneric: Plain<string>;
 export declare const viaImport: import("dep").Plain<string>;
 export declare const tooFew: Two<string>;
@@ -262,6 +281,8 @@ export declare const deliberate: Options["open"];`,
         "./app.ts": `import * as pkg from "pkg";
 pkg.removed.nonsense.deeper; // lost
 pkg.either.nonsense.deeper; // lost
+pkg.byNumber.nonsense.deeper; // lost
+pkg.byString.nonsense.deeper; // lost
 pkg.notGeneric.nonsense.deeper; // lost
 pkg.viaImport.nonsense.deeper; // lost
 pkg.tooFew.nonsense.deeper; // lost
@@ -288,10 +309,11 @@ export declare const open: Open; export declare const openList: Promise<any[]>; 
 export declare function each(callback: (item: any) => void): void;
 export declare const picked: Pick<Open, "a">; export declare const extracted: Extract<Open | string, { a: 1 }>;
 export type Loose<A, B = A> = any; export declare const loose: Loose<string>; export declare const key: { a: any }["a"];
+export declare const byNumber: any[][number]; export declare const byString: Record<string, any>[string];
 export declare const both: { open: any; gone: Gone };`,
     "./app.ts": `import * as pkg from "pkg";
 pkg.open.a.b; (await pkg.openList)[0].a.b; pkg.record.a.b; pkg.each((item: string) => item); pkg.picked.a.b;
-(pkg.extracted as any).a; pkg.both.open.a.b; pkg.loose.a.b; pkg.key.a.b;
+(pkg.extracted as any).a; pkg.both.open.a.b; pkg.loose.a.b; pkg.key.a.b; pkg.byNumber.a.b; pkg.byString.a.b;
 pkg.both.gone.a.b;
 `,
   });

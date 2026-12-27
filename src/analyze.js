@@ -253,20 +253,29 @@ export function analyze(project) {
       return [type.getStringIndexType(), ...contents(after, type)].flatMap((t) => marksOf(t, depth + 1));
     };
     /**
-     * A function that goes into a package: what the package passes to it and expects back.
-     * @param {Checker} c @param {import("typescript").Expression} node @returns {Type[]}
+     * A function that goes where another function type is expected: what the two pass to each other.
+     * @param {Checker} c @param {import("typescript").Expression | import("typescript").MethodDeclaration} node
+     * @returns {Type[]}
      */
     const exchanged = (c, node) => {
       const [own] = c.getTypeAtLocation(node).getCallSignatures();
-      const wanted = own && c.getContextualType(node);
+      if (!own) return [];
+      const wanted = ts.isMethodDeclaration(node)
+        ? /** @type {any} */ (c).getContextualTypeForObjectLiteralElement(node)
+        : c.getContextualType(node);
       if (!wanted) return [];
-      return (wanted.isUnion() ? wanted.types : [wanted]).flatMap((type) =>
-        type
-          .getCallSignatures()
-          .flatMap((s) => [
-            s.getReturnType(),
-            ...s.parameters.slice(0, own.parameters.length).map((p) => c.getTypeOfSymbolAtLocation(p, node)),
-          ]),
+      /** @param {import("typescript").Signature} s @param {number} count */
+      const parameters = (s, count) => s.parameters.slice(0, count).map((p) => c.getTypeOfSymbolAtLocation(p, node));
+      return (wanted.isUnion() ? wanted.types : [wanted]).flatMap((/** @type {Type} */ type) =>
+        type.getCallSignatures().flatMap((s) => {
+          const result = s.getReturnType();
+          const types = [result, ...parameters(s, own.parameters.length)];
+          // The body of a function that is written here is looked at by itself.
+          if (ts.isFunctionLike(node)) return types;
+          if (!(result.flags & (ts.TypeFlags.Void | ts.TypeFlags.Any | ts.TypeFlags.Unknown)))
+            types.push(own.getReturnType());
+          return [...types, ...parameters(own, s.parameters.length)];
+        }),
       );
     };
 
@@ -339,8 +348,9 @@ export function analyze(project) {
             compare(node, (c) => [c.getTypeAtLocation(node)]);
           // A value that goes into a missing type is not checked either.
           compare(node, (c) => [c.getContextualType(node)]);
-          compare(node, (c) => exchanged(c, node));
         }
+        if (ts.isExpression(node) || (ts.isMethodDeclaration(node) && ts.isObjectLiteralExpression(node.parent)))
+          compare(node, (c) => exchanged(c, node));
       };
       visit(file);
     }

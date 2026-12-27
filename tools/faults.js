@@ -18,7 +18,7 @@ const FAULTS = [
     "cli",
   ],
   ["findings exit with 0", "src/cli.js", "if (result.losses.length) return 1;", "", "cli"],
-  ["the report is not escaped", "src/report.js", "color(escape(line))", "color(line)", "cli"],
+  ["the report is not escaped", "src/report.js", "color(escape(line), untraced)", "color(line, untraced)", "cli"],
   ["the JSON is not escaped", "src/cli.js", "escape(JSON.stringify(result))", "JSON.stringify(result)", "cli"],
   ["error messages are not escaped", "bin/typesgone.js", "${safe}", "${message}", "cli"],
   ["config errors are ignored", "src/project.js", "if (fatal)", "if (false)", "cli"],
@@ -126,6 +126,44 @@ const FAULTS = [
   ],
   ["silenced imports stop the answer", "src/analyze.js", " && !isSilenced(node))", ")", "cli"],
   ["TypeScript 4 is accepted", "src/project.js", "/^[0-4]\\./", "/^x/", "cli"],
+  [
+    "callbacks written as methods are forgotten",
+    "src/analyze.js",
+    "|| (ts.isMethodDeclaration(node) && ts.isObjectLiteralExpression(node.parent))",
+    "",
+    "trace",
+  ],
+  [
+    "functions that a package hands out are forgotten",
+    "src/analyze.js",
+    "types.push(own.getReturnType())",
+    "void 0",
+    "trace",
+  ],
+  [
+    "results that nobody uses are reported",
+    "src/analyze.js",
+    "if (!(result.flags & (ts.TypeFlags.Void | ts.TypeFlags.Any | ts.TypeFlags.Unknown)))",
+    "",
+    "trace",
+  ],
+  [
+    "lost parameters of a function from a package are forgotten",
+    "src/analyze.js",
+    "[...types, ...parameters(own, s.parameters.length)]",
+    "types",
+    "trace",
+  ],
+  ["string as a key is forgotten", "src/origin.js", "key.flags & ts.TypeFlags.String ||", "", "trace"],
+  [
+    "number as a key is forgotten",
+    "src/origin.js",
+    "(key.flags & ts.TypeFlags.Number && !target.getNumberIndexType())",
+    "false",
+    "trace",
+  ],
+  ["valid number keys are misuse", "src/origin.js", " && !target.getNumberIndexType()", "", "trace"],
+  ["a clean result is green with untraced types", "src/report.js", 'untraced ? "yellow" : "green"', '"green"', "cli"],
 ];
 
 for (const [, file, original] of FAULTS) {

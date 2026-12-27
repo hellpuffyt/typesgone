@@ -6,7 +6,7 @@ then uses the first rule that fits.
 
 If the type exists but is used in a way that it does not allow, the name does not matter. This is the case for a
 wrong number of type arguments (`Uint8Array<ArrayBuffer>` with TypeScript 5.6), for a property that is not there
-(`Options["removed"]`) and for a value used as a type:
+(`Options["removed"]`, or `Options[string]` without such an index) and for a value used as a type:
 
 | The type is from | Verdict                                               |
 | ---------------- | ----------------------------------------------------- |

@@ -180,6 +180,18 @@ test("a TypeScript before version 5 gets no answer", () => {
   assert.match(stderr, /TypeScript 4\.9\.5.*needs version 5/);
 });
 
+test("a clean result is green only if every type was traced", () => {
+  const colour = (/** @type {Record<string, any>} */ files) =>
+    spawnSync(process.execPath, [path.join(ROOT, "bin/typesgone.js")], {
+      cwd: project(files).dir,
+      encoding: "utf8",
+      env: { ...process.env, NO_COLOR: undefined, FORCE_COLOR: "1" },
+    }).stdout;
+  const app = { "./app.ts": 'import * as pkg from "pkg";\nexport const type = typeof pkg;\n' };
+  assert.match(colour({ "./app.ts": "export {};" }), /^\u001b\[32mNo lost type was found/);
+  assert.match(colour({ ...BROKEN, ...app }), /^\u001b\[33mNo lost type was found/);
+});
+
 test("reports in colour only when asked to by the terminal", () => {
   const { dir } = project(BROKEN);
   const forced = spawnSync(process.execPath, [path.join(ROOT, "bin/typesgone.js")], {

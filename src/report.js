@@ -57,16 +57,16 @@ export function report(result) {
     );
   }
   lines.push(checked, ...(rest ? [rest] : []));
-  return `${lines.map((line) => color(escape(line))).join("\n")}\n`;
+  return `${lines.map((line) => color(escape(line), untraced)).join("\n")}\n`;
 }
 
-/** Colours only a real terminal, and respects NO_COLOR. Runs after `escape`. @param {string} line */
-function color(line) {
+/** Colours only a real terminal, and respects NO_COLOR. Runs after `escape`. @param {string} line @param {number} untraced */
+function color(line, untraced) {
   const paint = (/** @type {"red" | "yellow" | "green"} */ name, /** @type {string} */ text) =>
     styleText(name, text, { stream: process.stdout });
   if (/^\d+ places? in your code lost/.test(line)) return paint("red", line);
   if (line === NO_ANSWER) return paint("red", line);
-  if (line === CLEAN) return paint("green", line);
+  if (line === CLEAN) return paint(untraced ? "yellow" : "green", line);
   return Object.values(FAULT).includes(line.trim()) ? paint("yellow", line) : line;
 }
 

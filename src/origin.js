@@ -130,15 +130,20 @@ export function findMisuse(ts, checker, node) {
     const object = checker.getTypeFromTypeNode(node.objectType);
     const index = checker.getTypeFromTypeNode(node.indexType);
     if (object.flags & ts.TypeFlags.Any || object.getStringIndexType()) return;
-    const gone = (index.isUnion() ? index.types : [index]).find(
-      (key) => key.isStringLiteral() && !checker.getPropertyOfType(checker.getApparentType(object), key.value),
+    const target = checker.getApparentType(object);
+    const gone = (index.isUnion() ? index.types : [index]).find((key) =>
+      key.isStringLiteral()
+        ? !checker.getPropertyOfType(target, key.value)
+        : key.flags & ts.TypeFlags.String || (key.flags & ts.TypeFlags.Number && !target.getNumberIndexType()),
     );
     const declaration = (object.aliasSymbol ?? object.symbol)?.declarations?.[0];
-    if (!gone?.isStringLiteral()) return;
+    if (!gone) return;
     return {
       name: node.getText(),
       declaration: declaration ?? node,
-      why: `asks for the property "${gone.value}", which is not there`,
+      why: gone.isStringLiteral()
+        ? `asks for the property "${gone.value}", which is not there`
+        : `asks for any ${checker.typeToString(gone)} as a key, which is not possible`,
     };
   }
   const name = ts.isTypeReferenceNode(node) ? node.typeName : ts.isImportTypeNode(node) ? node.qualifier : undefined;

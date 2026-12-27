@@ -70,7 +70,7 @@ that it needs:
 3. What was unchecked before and has a mark now is a place that lost checking. The mark says which type did it.
 
 TypeScript's own inference does the tracing, so it works through generics, unions, arrays, promises, callbacks,
-helper types and re-exports. An `any` that somebody wrote on purpose never gets a mark. No file is changed.
+helper types and re-exports. An `any` that somebody wrote on purpose is not blamed on its own. No file is changed.
 
 To decide who is at fault, it looks at where the type should have come from: a file of the package, a
 dependency in its `package.json`, Node.js, the browser or a newer JavaScript version.
@@ -106,12 +106,12 @@ as `tsc` does. Do not use it on a project whose `tsc` you would not run. It runs
 
 Checked on 24 December 2026.
 
-| Tool                                                                                   | What it does                                                                                     | Difference                                                                                                                                                                                                                                                                                        |
-| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [typescript-eslint](https://typescript-eslint.io/rules/no-unsafe-member-access/)       | Its `no-unsafe-*` rules report the use of any `any`, also of "a type that could not be resolved" | It warns where you use such a value, whatever the reason, so it also catches places that typesgone misses, such as the `Box<Missing>` above. It does not name the package at fault, and in our tests it said nothing about unchecked values that you pass to a package. The two go well together. |
-| `tsc --skipLibCheck false`                                                             | Prints every error in every package                                                              | It does not say which errors touch your code. One package in our tests gave 28 errors, and two of them mattered.                                                                                                                                                                                  |
-| [Are the types wrong?](https://github.com/arethetypeswrong/arethetypeswrong.github.io) | Checks how one package resolves, for its author                                                  | Looks at a package, not at your code.                                                                                                                                                                                                                                                             |
-| [type-coverage](https://github.com/plantain-00/type-coverage)                          | Counts `any` in your code                                                                        | In our test, version 2.31.3 with `--strict` did not count a type that was lost this way.                                                                                                                                                                                                          |
+| Tool                                                                                   | What it does                                                                                     | Difference                                                                                                                                                                                                                                                                                                                   |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [typescript-eslint](https://typescript-eslint.io/rules/no-unsafe-member-access/)       | Its `no-unsafe-*` rules report the use of any `any`, also of "a type that could not be resolved" | It warns where you use such a value, whatever the reason, so it also catches places that typesgone misses, such as the `Box<Missing>` above. It does not name the package at fault, and in our tests it said nothing about unchecked values that you pass to a package. The two go well together, but both can miss a place. |
+| `tsc --skipLibCheck false`                                                             | Prints every error in every package                                                              | It does not say which errors touch your code. One package in our tests gave 28 errors, and two of them mattered.                                                                                                                                                                                                             |
+| [Are the types wrong?](https://github.com/arethetypeswrong/arethetypeswrong.github.io) | Checks how one package resolves, for its author                                                  | Looks at a package, not at your code.                                                                                                                                                                                                                                                                                        |
+| [type-coverage](https://github.com/plantain-00/type-coverage)                          | Counts `any` in your code                                                                        | In our test, version 2.31.3 with `--strict` did not count a type that was lost this way.                                                                                                                                                                                                                                     |
 
 The [measurements](docs/ENGINEERING_JOURNAL.md#4-neighbours-run-on-the-same-file) are in the journal.
 
@@ -124,7 +124,7 @@ npm run faults
 ```
 
 The tests ask the real `tsc`, versions 5.9, 6.0 and 7.1: each line that typesgone reports holds nonsense that
-`tsc` accepts, and the same nonsense on a healthy type has to be rejected. `npm run faults` puts 39 deliberate
+`tsc` accepts, and the same nonsense on a healthy type has to be rejected. `npm run faults` puts 47 deliberate
 faults into the source, one at a time, and the tests have to fail for each. It takes several minutes.
 
 ## Licence
